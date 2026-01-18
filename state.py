@@ -77,8 +77,8 @@ class System(object):
         # z = [a_x, a_y, a_z]
         
         
-        if (z.shape[0] ==2):
-            print("Here")
+        # if (z.shape[0] ==2):
+        #     print("Here")
         dz = z - np.dot(H, self.state_minus.x) # 3.54>
         
         M = np.dot(H, np.dot(self.state_minus.P, H.T)) + R 
