@@ -67,13 +67,16 @@ def run_ins(f, w, dt, is_static, n_init,
             sigma_acc=0.02, sigma_gyro=0.003,
             sigma_ba_rw=1e-4, sigma_bg_rw=1e-5,
             sigma_zupt=0.01, sigma_zaru=0.003,
-            use_zaru=True):
+            use_zaru=True, stop_height=None, sigma_height=0.01):
     """Run the ZUPT-aided strapdown INS.
 
     f, w : (N,3) specific force [m/s^2] and angular rate [rad/s], body frame
     dt   : sample period [s] (scalar or (N,) array)
     is_static : (N,) bool, from detect_static
     n_init : number of initial samples known to be still (alignment, initial biases)
+    stop_height : if not None, every stop is assumed to be on the same flat surface
+                  (e.g. a table), so z = stop_height is applied as an extra measurement
+                  during still periods. This uses prior knowledge of the experiment.
     Returns dict with p, v, C (N,3,3), ba, bg, P_diag.
     """
     N = len(f)
@@ -138,6 +141,12 @@ def run_ins(f, w, dt, is_static, n_init,
                 y = np.r_[0.0 - v, w[k] - bg]
             else:
                 H, R, y = H_zupt, R_zupt, -v
+            if stop_height is not None:
+                H_h = np.zeros((1, 15)); H_h[0, 2] = 1.0
+                H = np.vstack([H, H_h])
+                R = np.block([[R, np.zeros((R.shape[0], 1))],
+                              [np.zeros((1, R.shape[0])), np.array([[sigma_height ** 2]])]])
+                y = np.r_[y, stop_height - p[2]]
             S = H @ P @ H.T + R
             K = P @ H.T @ np.linalg.inv(S)
             dx = K @ y
@@ -163,3 +172,24 @@ def rpy_from_C(C):
     pitch = -np.arcsin(np.clip(C[:, 2, 0], -1, 1))
     yaw = np.arctan2(C[:, 1, 0], C[:, 0, 0])
     return np.c_[roll, pitch, yaw]
+
+
+def dedrift_velocity(v, is_static, dt):
+    """Offline post-processing for plotting: inside each motion segment the velocity
+    error at the next stop is known (the stop says v = 0), so remove it linearly over
+    the segment and re-integrate position. Removes the spikes the forward filter shows
+    just before each ZUPT correction."""
+    v = v.copy()
+    st = is_static.astype(int)
+    starts = np.flatnonzero(np.diff(st) == -1) + 1
+    stops = np.flatnonzero(np.diff(st) == 1) + 1
+    for a in starts:
+        b = stops[stops > a]
+        if len(b) == 0:
+            continue
+        b = b[0]
+        err = v[b - 1]
+        s = (np.arange(a, b) - a + 1) / (b - a)
+        v[a:b] -= s[:, None] * err
+    v[is_static] = 0
+    return np.cumsum(v * dt, axis=0)
