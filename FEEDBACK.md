@@ -71,7 +71,30 @@ Your own time-step plot shows steps from ~0 to 0.07 s, and the printed timestamp
 come in groups of 4 within 50 µs. That is the time the messages *arrived* at the recorder,
 not the time they were sampled. Using these as `dt` integrates some samples over 0 s and
 others over 70 ms. The IMU sample time is in `msg.header.stamp`. The corrected notebook uses
-it when it is valid, and falls back to the bag time if not. **Check which one it chose on your data.**
+it when it is valid, and falls back to the bag time if not.
+
+**On this recording the header stamps are not usable either:** they are rounded to 1 ms,
+about 2,500 are duplicated, and about 11,000 go backwards. So the notebook falls back to the bag time.
+A fixed `dt = 1/205 s` changes the end point by only about 0.5 m, so the result is not very
+sensitive to this choice. Mention it in your report as a limitation of the data.
+
+## Result on the real data
+
+With all fixes, the Kalman + ZUPT run on `2024-03-26-12-56-42.bag` gives:
+
+| | End position [m] |
+|---|---|
+| No ZUPT | `[30.6, −30.7, 47.5]` (pure drift) |
+| With ZUPT (corrected) | `[0.12, −2.06, −0.19]` |
+
+There are four motion segments, at about 118, 140, 163 and 200 s. During each one the position
+swings out by a few metres and then snaps back when the IMU stops. That is the ZUPT correction:
+the filter learns how much velocity error built up and corrects position through the
+position–velocity correlation in `P`. The plateaus between motions are the estimate to trust.
+The peaks during motion are drift.
+
+There is no ground truth in the data, so we can't say how close this is to the real path.
+If you know how the sensor was actually moved, compare it with the plateaus.
 
 ### 4. Madgwick runs at the wrong rate
 
