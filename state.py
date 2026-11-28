@@ -89,8 +89,13 @@ class System(object):
         
         x_plus = self.state_minus.x + np.dot(K, dz)
         
-        P_plus = self.state_minus.P - np.dot(K, np.dot(H, self.state_minus.P))
-        
+        # Joseph form: P+ = (I - KH) P- (I - KH)^T + K R K^T
+        # Mathematically equal to P- - K H P-, but it stays symmetric and
+        # positive definite even with rounding errors. This matters here
+        # because the filter runs ~44,000 updates with very small R values.
+        I_KH = np.eye(self.state_minus.P.shape[0]) - K @ H
+        P_plus = I_KH @ self.state_minus.P @ I_KH.T + K @ R @ K.T
+
         self.state_plus = SystemState(x_plus, P_plus)
         self.state_minus = None
         
